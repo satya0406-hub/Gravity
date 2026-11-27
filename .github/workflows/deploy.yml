@@ -1,0 +1,94 @@
+name: Deploy Frontend to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Resolve GitHub Pages base path and backend URL
+        id: config
+        env:
+          EXPLICIT_BASE: ${{ vars.VITE_BASE_PATH }}
+          SECRET_API_URL: ${{ secrets.VITE_API_BASE_URL }}
+          VAR_API_URL: ${{ vars.VITE_API_BASE_URL }}
+          SECRET_GA_ID: ${{ secrets.VITE_GA_MEASUREMENT_ID }}
+          VAR_GA_ID: ${{ vars.VITE_GA_MEASUREMENT_ID }}
+          REPO_NAME: ${{ github.event.repository.name }}
+          REPO_OWNER: ${{ github.repository_owner }}
+        run: |
+          if [ -n "$EXPLICIT_BASE" ]; then
+            BASE_PATH="$EXPLICIT_BASE"
+          elif [ -f "public/CNAME" ] || [ -f "CNAME" ]; then
+            BASE_PATH="/"
+          elif [ "$(echo "$REPO_NAME" | tr '[:upper:]' '[:lower:]')" = "$(echo "${REPO_OWNER}.github.io" | tr '[:upper:]' '[:lower:]')" ]; then
+            BASE_PATH="/"
+          else
+            BASE_PATH="/${REPO_NAME}/"
+          fi
+
+          API_URL="${SECRET_API_URL:-$VAR_API_URL}"
+          GA_ID="${SECRET_GA_ID:-$VAR_GA_ID}"
+
+          echo "base_path=$BASE_PATH" >> "$GITHUB_OUTPUT"
+          echo "api_url=$API_URL" >> "$GITHUB_OUTPUT"
+          echo "ga_id=$GA_ID" >> "$GITHUB_OUTPUT"
+
+          echo "Resolved VITE_BASE_PATH=$BASE_PATH"
+          if [ -z "$API_URL" ]; then
+            echo "::warning::VITE_API_BASE_URL is not set in GitHub Secrets or Variables. Set it to your Render backend URL (e.g. https://gravityverse-backend.onrender.com) so API calls connect to Render."
+          fi
+
+      - name: Install dependencies
+        run: npm ci || npm install
+
+      - name: Build production frontend
+        env:
+          VITE_BASE_PATH: ${{ steps.config.outputs.base_path }}
+          VITE_API_BASE_URL: ${{ steps.config.outputs.api_url }}
+          VITE_GA_MEASUREMENT_ID: ${{ steps.config.outputs.ga_id }}
+          NODE_OPTIONS: "--max-old-space-size=4096"
+        run: |
+          npm run build:frontend
+          touch dist/.nojekyll
+          if [ -f "CNAME" ] && [ ! -f "dist/CNAME" ]; then
+            cp CNAME dist/CNAME
+          fi
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v4
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: './dist'
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

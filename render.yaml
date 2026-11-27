@@ -1,0 +1,43 @@
+# Render Blueprint for GravityVerse Backend API
+# Connect this repo in Render -> Blueprints (or New Web Service) to deploy the backend.
+services:
+  - type: web
+    name: gravityverse-backend
+    runtime: node
+    plan: free
+    region: singapore
+    autoDeploy: true
+    buildCommand: npm ci --include=dev && npm run build:backend
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: API_ONLY
+        value: "true"
+      - key: FRONTEND_URL
+        sync: false
+      - key: ALLOWED_ORIGINS
+        value: https://gravityverse.in,https://www.gravityverse.in
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: SUPPORT_EMAIL
+        value: support@gravityverse.in
+      - key: ADMIN_EMAIL
+        value: satyamanikantareddysathi@gmail.com
+      - key: CRON_SECRET
+        generateValue: true
+      - key: VITE_GA_MEASUREMENT_ID
+        sync: false
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: FIRESTORE_DATABASE_ID
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false

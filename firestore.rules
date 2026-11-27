@@ -1,0 +1,445 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Phase 3: Primitive Definition
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.email == 'satyamanikantareddysathi@gmail.com' && request.auth.token.email_verified == true;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && (request.auth.token.email_verified == true || request.auth.token.email == 'satyamanikantareddysathi@gmail.com'); 
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Validation Blueprints ---
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['displayName', 'email', 'conversationsCount', 'badges', 'lastActive', 'createdAt']) &&
+             data.displayName is string &&
+             data.email is string &&
+             data.conversationsCount is number &&
+             data.badges is list &&
+             data.lastActive is timestamp &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidBadgeHistory(data) {
+      return data.keys().hasAll(['badgeName']) &&
+             data.badgeName is string &&
+             (!('pointsAtTime' in data) || data.pointsAtTime is number) &&
+             (!('earnedAt' in data) || data.earnedAt is timestamp || data.earnedAt is string || data.earnedAt == null);
+    }
+
+    function isValidProgressLog(data) {
+      return data.keys().hasAll(['points', 'source', 'timestamp']) &&
+             data.points is number &&
+             data.source is string &&
+             data.timestamp is timestamp;
+    }
+
+    function isValidBlog(data) {
+      return data.keys().hasAll(['title', 'description', 'content', 'category', 'date']) &&
+             data.title is string && data.title.size() <= 500 &&
+             data.description is string && data.description.size() <= 1000 &&
+             data.content is string &&
+             data.category in ['Blog', 'Stories', 'News', 'Laws'] &&
+             data.date is timestamp;
+    }
+
+    function isValidChatSession(data) {
+      return data.keys().hasAll(['title', 'createdAt', 'lastMessage']) &&
+             data.title is string &&
+             data.createdAt is timestamp &&
+             data.lastMessage is string;
+    }
+
+    function isValidContact(data) {
+      return data.keys().hasAll(['name', 'email', 'message', 'createdAt']) &&
+             data.name is string && data.name.size() <= 200 &&
+             data.email is string && data.email.size() <= 200 &&
+             data.message is string && data.message.size() <= 5000 &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidChallenge(data) {
+      return data.keys().hasAll(['day', 'title', 'description', 'codename', 'category', 'difficulty', 'src', 'image']) &&
+             data.day is number &&
+             data.title is string && data.title.size() <= 1000 &&
+             data.description is string && data.description.size() <= 4000 &&
+             data.codename is string && data.codename.size() <= 200 &&
+             data.category is string && data.category.size() <= 200 &&
+             data.difficulty is string && data.difficulty.size() <= 200 &&
+             data.src is string && data.src.size() <= 2000 &&
+             data.image is string && data.image.size() <= 2000 &&
+             (!data.keys().hasAny(['solutionKey']) || (data.solutionKey is string && data.solutionKey.size() <= 200));
+    }
+
+    function isValidGpaWorkspace(data) {
+      return data.keys().hasAll([
+               'ownerId', 'subjects', 'semesters', 'activeSemesterId',
+               'exceptions', 'holidays', 'teachingDays', 'dayOrderCount',
+               'dayOrderOverrides', 'attendanceConducted', 'attendancePresent',
+               'attendanceTarget', 'scaleMax', 'currentScalePresetId',
+               'activeGradeBands', 'timetableSystem', 'timetableSystemConfigured',
+               'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'ownerId', 'subjects', 'semesters', 'activeSemesterId',
+               'exceptions', 'holidays', 'teachingDays', 'dayOrderCount',
+               'dayOrderOverrides', 'attendanceConducted', 'attendancePresent',
+               'attendanceTarget', 'scaleMax', 'currentScalePresetId',
+               'activeGradeBands', 'timetableSystem', 'timetableSystemConfigured',
+               'semesterStartDate', 'updatedAt'
+             ]) &&
+             data.ownerId is string && data.ownerId == request.auth.uid &&
+             data.subjects is list && data.subjects.size() <= 200 &&
+             data.semesters is list && data.semesters.size() <= 50 &&
+             data.activeSemesterId is string && data.activeSemesterId.size() <= 128 &&
+             data.exceptions is list && data.exceptions.size() <= 500 &&
+             data.holidays is list && data.holidays.size() <= 500 &&
+             data.teachingDays is list && data.teachingDays.size() >= 1 && data.teachingDays.size() <= 7 &&
+             data.dayOrderCount is number && data.dayOrderCount >= 5 && data.dayOrderCount <= 7 &&
+             data.dayOrderOverrides is map && data.dayOrderOverrides.size() <= 500 &&
+             data.attendanceConducted is number && data.attendanceConducted >= 0 && data.attendanceConducted <= 100000 &&
+             data.attendancePresent is number && data.attendancePresent >= 0 && data.attendancePresent <= 100000 &&
+             data.attendanceTarget is number && data.attendanceTarget >= 1 && data.attendanceTarget <= 100 &&
+             data.scaleMax is number && data.scaleMax in [4, 10] &&
+             data.currentScalePresetId is string && data.currentScalePresetId.size() <= 64 &&
+             data.activeGradeBands is list && data.activeGradeBands.size() <= 30 &&
+             data.timetableSystem is string && data.timetableSystem in ['day_order', 'weekday'] &&
+             data.timetableSystemConfigured is bool &&
+             (!('semesterStartDate' in data) || (data.semesterStartDate is string && data.semesterStartDate.size() <= 16)) &&
+             data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidAcademicResource(data) {
+      return data.keys().hasAll([
+               'title', 'description', 'university', 'universityKey',
+               'department', 'departmentKey', 'semester', 'semesterKey',
+               'subject', 'subjectKey', 'resourceType', 'isManualEntry',
+               'sourceType', 'authorId', 'authorName', 'createdAt'
+             ]) &&
+             data.keys().hasOnly([
+               'title', 'description', 'url', 'notesContent', 'university',
+               'universityKey', 'department', 'departmentKey', 'semester',
+               'semesterKey', 'subject', 'subjectKey', 'subjectCode',
+               'resourceType', 'isManualEntry', 'sourceType', 'authorId',
+               'authorName', 'createdAt'
+             ]) &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 200 &&
+             data.description is string && data.description.size() <= 2000 &&
+             (!('url' in data) || (data.url is string && data.url.size() <= 1000 && (data.url == '' || data.url.matches('^https?://.*')))) &&
+             (!('notesContent' in data) || (data.notesContent is string && data.notesContent.size() <= 15000)) &&
+             data.university is string && data.university.size() >= 2 && data.university.size() <= 180 &&
+             data.universityKey is string && data.universityKey.size() >= 2 && data.universityKey.size() <= 180 &&
+             data.department is string && data.department.size() >= 2 && data.department.size() <= 160 &&
+             data.departmentKey is string && data.departmentKey.size() >= 2 && data.departmentKey.size() <= 160 &&
+             data.semester is string && data.semester.size() >= 1 && data.semester.size() <= 40 &&
+             data.semesterKey is string && data.semesterKey.size() >= 1 && data.semesterKey.size() <= 40 &&
+             data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 200 &&
+             data.subjectKey is string && data.subjectKey.size() >= 2 && data.subjectKey.size() <= 200 &&
+             (!('subjectCode' in data) || (data.subjectCode is string && data.subjectCode.size() <= 40)) &&
+             data.resourceType is string && data.resourceType in ['lab_notes', 'pyqs', 'study_notes', 'syllabus_books', 'other'] &&
+             data.isManualEntry is bool &&
+             data.sourceType is string && data.sourceType in ['community', 'ai_saved', 'curated'] &&
+             data.authorId is string && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100 &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidStudyResource(data) {
+      return data.keys().hasAll([
+               'title', 'titleLower', 'description', 'category', 'academicYear',
+               'university', 'universityKey', 'universityLower',
+               'department', 'departmentKey', 'departmentLower',
+               'semester', 'semesterKey', 'semesterLower',
+               'subjectName', 'subjectNameLower', 'subjectKey',
+               'fileName', 'fileType', 'fileExt', 'fileSize', 'pageCount',
+               'isManualEntry', 'sourceType', 'uploaderId', 'uploaderName',
+               'downloads', 'helpfulUpvotes', 'helpfulDownvotes', 'helpfulScore',
+               'createdAt'
+             ]) &&
+             data.keys().hasOnly([
+               'title', 'titleLower', 'description', 'category', 'academicYear',
+               'region', 'country',
+               'university', 'universityKey', 'universityLower',
+               'department', 'departmentKey', 'departmentLower',
+               'semester', 'semesterKey', 'semesterLower',
+               'subjectCode', 'subjectCodeLower',
+               'subjectName', 'subjectNameLower', 'subjectKey',
+               'fileName', 'fileType', 'fileExt', 'fileSize', 'pageCount',
+               'fileUrl', 'fileDataUrl', 'extractedText', 'storagePath',
+               'storageMode', 'chunkCount',
+               'isManualEntry', 'sourceType', 'uploaderId', 'uploaderName',
+               'downloads', 'helpfulUpvotes', 'helpfulDownvotes', 'helpfulScore',
+               'createdAt'
+             ]) &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 220 &&
+             data.titleLower is string && data.titleLower.size() >= 2 && data.titleLower.size() <= 220 &&
+             data.description is string && data.description.size() <= 3000 &&
+             data.category is string && data.category in ['lecture_notes', 'practice_pyqs', 'lab_manuals', 'summaries', 'syllabus_assignments', 'other'] &&
+             data.academicYear is string && data.academicYear.size() >= 2 && data.academicYear.size() <= 32 &&
+             (!('region' in data) || (data.region is string && data.region.size() <= 64)) &&
+             (!('country' in data) || (data.country is string && data.country.size() <= 80)) &&
+             data.university is string && data.university.size() >= 2 && data.university.size() <= 200 &&
+             data.universityKey is string && data.universityKey.size() >= 2 && data.universityKey.size() <= 200 &&
+             data.universityLower is string && data.universityLower.size() >= 2 && data.universityLower.size() <= 200 &&
+             data.department is string && data.department.size() >= 2 && data.department.size() <= 180 &&
+             data.departmentKey is string && data.departmentKey.size() >= 2 && data.departmentKey.size() <= 180 &&
+             data.departmentLower is string && data.departmentLower.size() >= 2 && data.departmentLower.size() <= 180 &&
+             data.semester is string && data.semester.size() >= 1 && data.semester.size() <= 48 &&
+             data.semesterKey is string && data.semesterKey.size() >= 1 && data.semesterKey.size() <= 48 &&
+             data.semesterLower is string && data.semesterLower.size() >= 1 && data.semesterLower.size() <= 48 &&
+             (!('subjectCode' in data) || (data.subjectCode is string && data.subjectCode.size() <= 48)) &&
+             (!('subjectCodeLower' in data) || (data.subjectCodeLower is string && data.subjectCodeLower.size() <= 48)) &&
+             data.subjectName is string && data.subjectName.size() >= 2 && data.subjectName.size() <= 220 &&
+             data.subjectNameLower is string && data.subjectNameLower.size() >= 2 && data.subjectNameLower.size() <= 220 &&
+             data.subjectKey is string && data.subjectKey.size() >= 2 && data.subjectKey.size() <= 240 &&
+             data.fileName is string && data.fileName.size() <= 260 &&
+             data.fileType is string && data.fileType.size() <= 120 &&
+             data.fileExt is string && data.fileExt.size() <= 20 &&
+             data.fileSize is number && data.fileSize >= 0 && data.fileSize <= 104857600 &&
+             data.pageCount is number && data.pageCount >= 0 && data.pageCount <= 5000 &&
+             (!('fileUrl' in data) || (data.fileUrl is string && data.fileUrl.size() <= 2000 && (data.fileUrl == '' || data.fileUrl.matches('^https?://.*')))) &&
+             (!('fileDataUrl' in data) || (data.fileDataUrl is string && data.fileDataUrl.size() <= 400000)) &&
+             (!('extractedText' in data) || (data.extractedText is string && data.extractedText.size() <= 60000)) &&
+             (!('storagePath' in data) || (data.storagePath is string && data.storagePath.size() <= 500)) &&
+             (!('storageMode' in data) || (data.storageMode is string && data.storageMode in ['firestore_chunks', 'firebase_storage', 'inline', 'external_link', 'notes_only'])) &&
+             (!('chunkCount' in data) || (data.chunkCount is number && data.chunkCount >= 0 && data.chunkCount <= 60)) &&
+             data.isManualEntry is bool &&
+             data.sourceType is string && data.sourceType in ['student_upload', 'ai_generated', 'curated'] &&
+             data.uploaderId is string && data.uploaderId.size() >= 1 && data.uploaderId.size() <= 128 &&
+             data.uploaderName is string && data.uploaderName.size() >= 1 && data.uploaderName.size() <= 100 &&
+             data.downloads is number && data.downloads >= 0 && data.downloads <= 10000000 &&
+             data.helpfulUpvotes is number && data.helpfulUpvotes >= 0 && data.helpfulUpvotes <= 10000000 &&
+             data.helpfulDownvotes is number && data.helpfulDownvotes >= 0 && data.helpfulDownvotes <= 10000000 &&
+             data.helpfulScore is number && data.helpfulScore >= 0 && data.helpfulScore <= 100 &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidCourseCatalogCache(data) {
+      return data.keys().hasAll([
+               'university', 'universityKey', 'department', 'departmentKey',
+               'courses', 'updatedBy', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'university', 'universityKey', 'department', 'departmentKey',
+               'courses', 'updatedBy', 'updatedAt'
+             ]) &&
+             data.university is string && data.university.size() >= 2 && data.university.size() <= 200 &&
+             data.universityKey is string && data.universityKey.size() >= 2 && data.universityKey.size() <= 200 &&
+             data.department is string && data.department.size() >= 2 && data.department.size() <= 180 &&
+             data.departmentKey is string && data.departmentKey.size() >= 2 && data.departmentKey.size() <= 180 &&
+             data.courses is list && data.courses.size() <= 200 &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+             data.updatedAt is timestamp;
+    }
+
+    // --- match blocks ---
+
+    match /test/connection {
+      allow read: if true;
+    }
+
+    match /users/{userId} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow create: if isSignedIn() && request.auth.uid == userId && isValidUserProfile(incoming());
+      allow update: if isSignedIn() && request.auth.uid == userId && (
+        incoming().diff(existing()).affectedKeys().hasOnly(['conversationsCount', 'badges', 'lastActive', 'customGeminiKey', 'progress', 'totalBadges', 'displayName'])
+      );
+      allow delete: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+    }
+    
+    match /users/{userId}/accessLogs/{logId} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn() && request.auth.uid == userId;
+      allow delete: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+    }
+
+    match /users/{userId}/badgeHistory/{id} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow create, update: if isSignedIn() && request.auth.uid == userId && isValidBadgeHistory(incoming());
+      allow delete: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+    }
+
+    match /users/{userId}/progressLogs/{id} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn() && request.auth.uid == userId && isValidProgressLog(incoming());
+      allow delete: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+    }
+
+    match /users/{userId}/chats/{chatId} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn() && request.auth.uid == userId && isValidChatSession(incoming());
+      allow update: if isSignedIn() && request.auth.uid == userId && (
+        incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'title', 'isPinned', 'isArchived'])
+      );
+      allow delete: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+    }
+
+    match /users/{userId}/chats/{chatId}/messages/{messageId} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn() && request.auth.uid == userId && incoming().keys().hasAll(['text', 'role', 'createdAt']);
+      allow delete: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+    }
+
+    match /users/{userId}/chats/{chatId}/attachments/{attachmentId} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow create, update: if isSignedIn() && request.auth.uid == userId && incoming().keys().hasAll(['name', 'type']);
+      allow delete: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+    }
+
+    match /users/{userId}/gpa_records/{recordId} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn() && request.auth.uid == userId;
+      allow delete: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    match /users/{userId}/gpa_workspace/{docId} {
+      allow read: if isOwner(userId) && isValidId(docId);
+      allow create: if isOwner(userId) && isValidId(docId) && isValidGpaWorkspace(incoming());
+      allow update: if isOwner(userId) && isValidId(docId) && isValidGpaWorkspace(incoming()) &&
+                       incoming().ownerId == existing().ownerId;
+      allow delete: if isOwner(userId) && isValidId(docId);
+    }
+
+    match /blogs/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidBlog(incoming());
+      allow delete: if isAdmin();
+    }
+    match /stories/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidBlog(incoming());
+      allow delete: if isAdmin();
+    }
+    match /news/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidBlog(incoming());
+      allow delete: if isAdmin();
+    }
+    match /laws/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidBlog(incoming());
+      allow delete: if isAdmin();
+    }
+    match /contacts/{id} {
+      allow read: if isAdmin();
+      allow create: if isValidContact(incoming());
+    }
+
+    match /challenges/{challengeId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidChallenge(incoming());
+      allow delete: if isAdmin();
+    }
+
+    match /srm_events/{eventId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /srm_events_meta/{metaId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /resources/{resourceId} {
+      allow read: if true;
+      allow create: if isSignedIn() && isValidId(resourceId) &&
+                       isValidAcademicResource(incoming()) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().createdAt == request.time;
+      allow update: if isSignedIn() && isValidId(resourceId) &&
+                       (existing().authorId == request.auth.uid || isAdmin()) &&
+                       isValidAcademicResource(incoming()) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isSignedIn() && isValidId(resourceId) &&
+                       (existing().authorId == request.auth.uid || isAdmin());
+    }
+
+    match /study_resources/{docId} {
+      allow read: if true;
+      allow create: if isSignedIn() && isValidId(docId) &&
+                       isValidStudyResource(incoming()) &&
+                       incoming().uploaderId == request.auth.uid &&
+                       incoming().downloads == 0 &&
+                       incoming().helpfulUpvotes == 0 &&
+                       incoming().helpfulDownvotes == 0 &&
+                       incoming().createdAt == request.time;
+      allow update: if isSignedIn() && isValidId(docId) && (
+        (
+          (existing().uploaderId == request.auth.uid || isAdmin()) &&
+          isValidStudyResource(incoming()) &&
+          incoming().uploaderId == existing().uploaderId &&
+          incoming().createdAt == existing().createdAt
+        ) || (
+          incoming().diff(existing()).affectedKeys().hasOnly(['downloads']) &&
+          incoming().downloads is number &&
+          incoming().downloads == existing().downloads + 1
+        ) || (
+          incoming().diff(existing()).affectedKeys().hasOnly(['helpfulUpvotes', 'helpfulDownvotes', 'helpfulScore']) &&
+          incoming().helpfulUpvotes is number &&
+          incoming().helpfulDownvotes is number &&
+          incoming().helpfulScore is number &&
+          incoming().helpfulUpvotes >= 0 &&
+          incoming().helpfulDownvotes >= 0 &&
+          incoming().helpfulScore >= 0 &&
+          incoming().helpfulScore <= 100 &&
+          (incoming().helpfulUpvotes - existing().helpfulUpvotes) >= -1 &&
+          (incoming().helpfulUpvotes - existing().helpfulUpvotes) <= 1 &&
+          (incoming().helpfulDownvotes - existing().helpfulDownvotes) >= -1 &&
+          (incoming().helpfulDownvotes - existing().helpfulDownvotes) <= 1
+        )
+      );
+      allow delete: if isSignedIn() && isValidId(docId) &&
+                       (existing().uploaderId == request.auth.uid || isAdmin());
+
+      match /file_chunks/{chunkId} {
+        allow read: if true;
+        allow create: if isSignedIn() && isValidId(chunkId) &&
+                         incoming().keys().hasAll(['index', 'data', 'uploaderId']) &&
+                         incoming().keys().hasOnly(['index', 'data', 'uploaderId']) &&
+                         incoming().index is number && incoming().index >= 0 && incoming().index < 60 &&
+                         incoming().data is string && incoming().data.size() <= 800000 &&
+                         incoming().uploaderId is string && incoming().uploaderId == request.auth.uid;
+        allow delete: if isSignedIn() && isValidId(chunkId) &&
+                         (existing().uploaderId == request.auth.uid || isAdmin());
+      }
+    }
+
+    match /course_catalog_cache/{cacheId} {
+      allow read: if true;
+      allow create, update: if isSignedIn() && isValidId(cacheId) &&
+                               isValidCourseCatalogCache(incoming()) &&
+                               incoming().updatedBy == request.auth.uid &&
+                               incoming().updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+  }
+}
